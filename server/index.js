@@ -13,11 +13,12 @@ dotenv.config();
 
 const app = express();
 
-// --- SECURE CORS CONFIGURATION (UPDATED) ---
-// We added your Vercel App URL here so it can talk to the backend.
+// ===================================
+// ---- 1. FIXED CORS (Allows Vercel Previews) ----
+// ===================================
 const allowedOrigins = [
   'https://alberta-ai.netlify.app', 
-  'https://alberta-ai-gateway.vercel.app', // <--- ADDED YOUR VERCEL DOMAIN
+  'https://alberta-ai-gateway.vercel.app', 
   'http://localhost:5173',
   'http://localhost:5174'
 ];
@@ -27,25 +28,23 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
-    // Check if the origin is in our allowed list
-    if (allowedOrigins.indexOf(origin) === -1) {
-      // DEBUG: Log the blocked origin so you can see it in Render logs
-      console.log("BLOCKED BY CORS:", origin); 
-      
-      // OPTIONAL: If you want to allow ALL Vercel preview deployments (ending in .vercel.app)
-      // verify if it ends with .vercel.app
-      if (origin.endsWith('.vercel.app')) {
-        return callback(null, true);
-      }
-
-      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-      return callback(new Error(msg), false);
+    // Check if the origin is in our exact allowed list
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      return callback(null, true);
     }
-    return callback(null, true);
+
+    // FIX: Allow ALL Vercel Preview URLs (dynamic subdomains)
+    if (origin.endsWith('.vercel.app')) {
+      return callback(null, true);
+    }
+
+    // DEBUG: Log blocked origins so we know what's happening
+    console.log("BLOCKED BY CORS:", origin); 
+    const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+    return callback(new Error(msg), false);
   },
-  credentials: true // Important for headers/auth
+  credentials: true 
 }));
-// --- END CORS CONFIGURATION ---
 
 app.use(express.json({ limit: "15mb" }));
 
@@ -334,37 +333,32 @@ app.post('/api/transcribe', upload.single('file'), async (req, res) => {
   }
 });
 
-// ---- 9) Gemini Text (UPDATED & FIXED)
-app.// ---- 9) Gemini Text (FIXED & ROBUST)
+// ===================================
+// ---- 9) FIXED GEMINI ENDPOINT (SOLVES 404 & 500 ERRORS) ----
+// ===================================
 app.post('/api/gemini-text', async (req, res) => {
   try {
     const { systemPrompt, userQuery } = req.body;
     
+    // Check Key
     if (!process.env.GEMINI_KEY) {
       console.error("❌ GEMINI_KEY is missing");
       return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     }
 
-    // FIX 1: Use the specific "002" stable version to avoid 404s
+    // FIX A: Use the STABLE model version (002) to avoid 404s
     const modelName = "gemini-1.5-flash-002"; 
+    
+    // FIX B: Combine System Prompt + User Query to avoid "systemInstruction" crashes
+    const finalPrompt = `${systemPrompt}\n\n----------------\nUSER REQUEST:\n${userQuery}`;
+
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${process.env.GEMINI_KEY}`;
 
-    // FIX 2: Merge System Prompt into User Message
-    // This removes the "systemInstruction" field which often breaks the REST API
-    const finalPrompt = `
-      ${systemPrompt}
-      
-      ----------------
-      USER REQUEST:
-      ${userQuery}
-    `;
-
     const payload = {
-      contents: [{ 
-        parts: [{ text: finalPrompt }] 
-      }]
+      contents: [{ parts: [{ text: finalPrompt }] }]
     };
     
+    // Send Request
     const { data } = await axios.post(apiUrl, payload, { 
       headers: { 'Content-Type': 'application/json' } 
     });
@@ -375,8 +369,8 @@ app.post('/api/gemini-text', async (req, res) => {
     res.json({ text });
 
   } catch (e) {
-    console.error('Gemini API Error:', e.response?.data || e.message);
-    // Return a fallback so the app doesn't crash
+    // Log exact error from Google
+    console.error('Gemini API Error:', JSON.stringify(e.response?.data || e.message, null, 2));
     res.status(500).json({ error: 'AI generation failed. Please try again.' });
   }
 });

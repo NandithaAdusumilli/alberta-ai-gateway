@@ -2583,9 +2583,9 @@ export default function App() {
   };
 
   const mapUrl = (name) =>
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      name + " Alberta"
-    )}`;
+  `https://www.google.com/maps/search/?api=1&query=$${encodeURIComponent(
+    name + " Alberta"
+  )}`;
 
   // Hero
   const Hero = (

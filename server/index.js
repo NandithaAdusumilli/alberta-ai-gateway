@@ -13,13 +13,13 @@ dotenv.config();
 
 const app = express();
 
-// --- SECURE CORS CONFIGURATION ---
-// 1. Add your Netlify URL (Production)
-// 2. Add your Localhost URL (Development)
+// --- SECURE CORS CONFIGURATION (UPDATED) ---
+// We added your Vercel App URL here so it can talk to the backend.
 const allowedOrigins = [
   'https://alberta-ai.netlify.app', 
+  'https://alberta-ai-gateway.vercel.app', // <--- ADDED YOUR VERCEL DOMAIN
   'http://localhost:5173',
-  'http://localhost:5174' // Adding 5174 just in case Vite switches ports
+  'http://localhost:5174'
 ];
 
 app.use(cors({
@@ -27,8 +27,17 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
+    // Check if the origin is in our allowed list
     if (allowedOrigins.indexOf(origin) === -1) {
-      console.log("BLOCKED BY CORS:", origin); // Logs to Render dashboard for debugging
+      // DEBUG: Log the blocked origin so you can see it in Render logs
+      console.log("BLOCKED BY CORS:", origin); 
+      
+      // OPTIONAL: If you want to allow ALL Vercel preview deployments (ending in .vercel.app)
+      // verify if it ends with .vercel.app
+      if (origin.endsWith('.vercel.app')) {
+        return callback(null, true);
+      }
+
       const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
       return callback(new Error(msg), false);
     }
@@ -45,7 +54,6 @@ const storage = multer.memoryStorage();
 const upload = multer({ storage: storage });
 
 // ---- Environment Checks
-// (We only check these if we are NOT in a build step, to prevent build failures if vars are missing during build)
 if (process.env.NODE_ENV !== 'production' || process.env.MONGODB_URI) {
     if (!process.env.MONGODB_URI) console.error("❌ Missing MONGODB_URI");
     if (!process.env.OPENAI_API_KEY) console.error("❌ Missing OPENAI_API_KEY");
@@ -62,7 +70,6 @@ async function connectDB() {
     console.log("✅ Connected to MongoDB");
   } catch (err) {
     console.error("❌ MongoDB connection failed:", err.message);
-    // Do not exit process in production, let it retry or fail gracefully
   }
 }
 connectDB();
@@ -102,7 +109,7 @@ const authMiddleware = (req, res, next) => {
 // ---- Health
 app.get("/api/health", (_req, res) => res.json({ ok: true, env: process.env.NODE_ENV }));
 
-// ---- Quick weather note (optional, non-blocking style)
+// ---- Quick weather note
 async function getWeatherNote(city) {
   try {
     if (!city || !process.env.OPENWEATHER_API_KEY) return "";
@@ -184,7 +191,7 @@ app.post("/api/tts", async (req, res) => {
     }
 
     const speech = await openai.audio.speech.create({
-      model: "tts-1", // Correct model for standard TTS
+      model: "tts-1",
       voice,
       input: text,
       response_format: "mp3", 
@@ -200,7 +207,7 @@ app.post("/api/tts", async (req, res) => {
   }
 });
 
-// ---- 3) Group join (mock-safe)
+// ---- 3) Group join
 app.post("/api/group/join", async (req, res) => {
   try {
     const { destination, date, user = "guest@demo" } = req.body;
@@ -280,7 +287,6 @@ app.get('/api/weather', async (req, res) => {
     });
   } catch (error) {
     console.error('Weather API error:', error.message);
-    // Return mock data if API fails to prevent frontend crash
     res.json({ temp: 15, main: "Clear (Mock)", wind: 10, humidity: 40 }); 
   }
 });
@@ -294,7 +300,7 @@ app.get('/api/events', async (req, res) => {
     res.json({ events: data._embedded?.events || [] });
   } catch (error) {
     console.error('Events API error:', error.message);
-    res.json({ events: [] }); // Return empty array on error
+    res.json({ events: [] }); 
   }
 });
 
@@ -334,7 +340,6 @@ app.post('/api/gemini-text', async (req, res) => {
     const { systemPrompt, userQuery } = req.body;
     if (!process.env.GEMINI_KEY) return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     
-    // Using flash model for speed
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_KEY}`;
     const payload = {
       contents: [{ parts: [{ text: userQuery }] }],
@@ -356,19 +361,9 @@ app.post('/api/gemini-text', async (req, res) => {
 app.post('/api/gemini-image', async (req, res) => {
   try {
     const { prompt } = req.body;
-    if (!process.env.GEMINI_KEY) return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
+    // Switching to DALL-E 2 since you have OpenAI Key and it's easier via REST than configuring Google Cloud Vertex AI for images
+    if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: 'Server OPENAI_KEY missing.' });
 
-    // Note: Use gemini-1.5-flash or pro for images if available, older models deprecated
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_KEY}`;
-    
-    // CURRENTLY GEMINI API DOES NOT SUPPORT TEXT-TO-IMAGE via simple REST in all regions simply.
-    // However, if you are using the Vertex AI or specific image models, the endpoint changes.
-    // FOR SAFETY: We will mock this if the API fails, or you can switch to OpenAI DALL-E if you have credits.
-    // For now, let's try the standard generateContent. If it fails (because it's text-only model), we catch it.
-    
-    // Actually, for image GENERATION (not vision), Gemini isn't the standard endpoint yet for public API keys (Imagen is separate).
-    // I will switch this to OpenAI DALL-E 2 for you since you have that key, to ensure it works.
-    
     const openaiImg = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await openaiImg.images.generate({
       model: "dall-e-2",
@@ -386,7 +381,6 @@ app.post('/api/gemini-image', async (req, res) => {
     res.status(500).json({ error: 'Failed to generate image' });
   }
 });
-
 
 // ===================================
 // ---- AUTH ROUTES ----

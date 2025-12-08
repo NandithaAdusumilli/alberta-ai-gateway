@@ -149,7 +149,7 @@ const SECTIONS = {
     ],
     // --- YOUR PATHS FOR 'CULTURE' ---
     modelSrc: "/banff.glb",
-    modelPoster: "/models/culture-poster.jpg",
+    modelPoster: "/culture-poster.jpg",
   },
   trade: {
     title: "Trade",
@@ -175,7 +175,7 @@ const SECTIONS = {
     ],
     // --- YOUR PATHS FOR 'TRADE' ---
     modelSrc: "/bull.glb",
-    modelPoster: "/models/trade-poster.jpg",
+    modelPoster: "/trade-poster.jpg",
   },
   education: {
     title: "Education",
@@ -202,7 +202,7 @@ const SECTIONS = {
     ],
     // --- YOUR PATHS FOR 'EDUCATION' ---
     modelSrc: "/falls.glb",
-    modelPoster: "/models/education-poster.jpg",
+    modelPoster: "/education-poster.jpg",
   },
   sports: {
     title: "Sports",
@@ -228,7 +228,7 @@ const SECTIONS = {
     ],
     // --- YOUR PATHS FOR 'SPORTS' ---
     modelSrc: "/banff.glb",
-    modelPoster: "/models/sports-poster.jpg",
+    modelPoster: "/sports-poster.jpg",
   },
   tourism: {
     title: "Tourism",
@@ -255,7 +255,7 @@ const SECTIONS = {
     ],
     // --- YOUR PATHS FOR 'TOURISM' ---
     modelSrc: "/city.glb",
-    modelPoster: "/models/tourism-poster.jpg",
+    modelPoster: "/tourism-poster.jpg",
   },
 };
 // --- END OF UPDATED SECTIONS DATA ---

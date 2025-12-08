@@ -5,46 +5,48 @@ import OpenAI from "openai";
 import { MongoClient, ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import multer from 'multer';
-import FormData from 'form-data';
-import axios from 'axios';
+import multer from "multer";
+import FormData from "form-data";
+import axios from "axios";
 
 dotenv.config();
 
 const app = express();
 
 // ===================================
-// ---- 1. FIXED CORS (Allows Vercel Previews) ----
+// ---- 1. CORS (Allows Vercel Previews) ----
 // ===================================
 const allowedOrigins = [
-  'https://alberta-ai.netlify.app', 
-  'https://alberta-ai-gateway.vercel.app', 
-  'http://localhost:5173',
-  'http://localhost:5174'
+  "https://alberta-ai.netlify.app",
+  "https://alberta-ai-gateway.vercel.app",
+  "http://localhost:5173",
+  "http://localhost:5174",
 ];
 
-app.use(cors({
-  origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
-    
-    // Check if the origin is in our exact allowed list
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      return callback(null, true);
-    }
+app.use(
+  cors({
+    origin: function (origin, callback) {
+      // Allow requests with no origin (mobile apps, curl).
+      if (!origin) return callback(null, true);
 
-    // FIX: Allow ALL Vercel Preview URLs (dynamic subdomains)
-    if (origin.endsWith('.vercel.app')) {
-      return callback(null, true);
-    }
+      if (allowedOrigins.indexOf(origin) !== -1) {
+        return callback(null, true);
+      }
 
-    // DEBUG: Log blocked origins so we know what's happening
-    console.log("BLOCKED BY CORS:", origin); 
-    const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-    return callback(new Error(msg), false);
-  },
-  credentials: true 
-}));
+      // Allow dynamic vercel preview subdomains like foo--my-app.vercel.app
+      if (origin.endsWith(".vercel.app")) {
+        return callback(null, true);
+      }
+
+      // DEBUG: show blocked origins
+      console.log("BLOCKED BY CORS:", origin);
+      const msg =
+        "The CORS policy for this site does not allow access from the specified Origin.";
+      return callback(new Error(msg), false);
+    },
+    credentials: true,
+  })
+);
 
 app.use(express.json({ limit: "15mb" }));
 
@@ -52,23 +54,21 @@ app.use(express.json({ limit: "15mb" }));
 const storage = multer.memoryStorage();
 const upload = multer({ storage: storage });
 
-// ---- Environment Checks
-if (process.env.NODE_ENV !== 'production' || process.env.MONGODB_URI) {
-    if (!process.env.MONGODB_URI) console.error("❌ Missing MONGODB_URI");
-    if (!process.env.OPENAI_API_KEY) console.error("❌ Missing OPENAI_API_KEY");
-    if (!process.env.GEMINI_KEY) console.error("❌ Missing GEMINI_KEY");
-    if (!process.env.JWT_SECRET) console.error("❌ Missing JWT_SECRET");
-}
+// ---- Environment checks (always warn if missing)
+if (!process.env.MONGODB_URI) console.error("❌ Missing MONGODB_URI");
+if (!process.env.OPENAI_API_KEY) console.error("❌ Missing OPENAI_API_KEY");
+if (!process.env.GEMINI_KEY) console.error("❌ Missing GEMINI_KEY");
+if (!process.env.JWT_SECRET) console.error("❌ Missing JWT_SECRET");
 
 // ---- Mongo (connect once)
-const client = new MongoClient(process.env.MONGODB_URI);
+const client = new MongoClient(process.env.MONGODB_URI || "");
 
 async function connectDB() {
   try {
     await client.connect();
     console.log("✅ Connected to MongoDB");
   } catch (err) {
-    console.error("❌ MongoDB connection failed:", err.message);
+    console.error("❌ MongoDB connection failed:", err?.message || err);
   }
 }
 connectDB();
@@ -79,7 +79,7 @@ const guides = db.collection("guides");
 const itineraries = db.collection("itineraries");
 const users = db.collection("users");
 
-// ---- OpenAI
+// ---- OpenAI client
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
@@ -97,18 +97,17 @@ const authMiddleware = (req, res, next) => {
   try {
     const token = authHeader.split(" ")[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; 
+    req.user = decoded;
     next();
   } catch (e) {
     res.status(401).json({ error: "Token is not valid" });
   }
 };
 
-
 // ---- Health
 app.get("/api/health", (_req, res) => res.json({ ok: true, env: process.env.NODE_ENV }));
 
-// ---- Quick weather note
+// ---- Quick weather note (uses node fetch; Node 18+ has fetch)
 async function getWeatherNote(city) {
   try {
     if (!city || !process.env.OPENWEATHER_API_KEY) return "";
@@ -121,7 +120,7 @@ async function getWeatherNote(city) {
       return `Weather: ${w.weather[0].description}, ${Math.round(w.main.temp)}°C.`;
     }
   } catch (e) {
-    console.warn("Weather fetch failed:", e.message);
+    console.warn("Weather fetch failed:", e?.message || e);
   }
   return "";
 }
@@ -169,16 +168,15 @@ Dates: ${Array.isArray(dates) ? dates.join(", ") : ""}`;
     const plan = JSON.parse(content);
 
     const planTitle = `AI Plan: ${prompt.substring(0, 40)}...`;
-    plan.title = planTitle; 
-    plan.prompt = prompt; 
+    plan.title = planTitle;
+    plan.prompt = prompt;
 
     res.json({ plan, weatherNote, checkedAtMST });
   } catch (e) {
-    console.error("/api/plan error", e);
-    res.status(500).json({ error: "planner_failed", message: e.message });
+    console.error("/api/plan error", e?.message || e);
+    res.status(500).json({ error: "planner_failed", message: (e?.message || String(e)) });
   }
 });
-
 
 // ---- 2) Text-to-Speech
 app.post("/api/tts", async (req, res) => {
@@ -193,7 +191,7 @@ app.post("/api/tts", async (req, res) => {
       model: "tts-1",
       voice,
       input: text,
-      response_format: "mp3", 
+      response_format: "mp3",
     });
 
     const buf = Buffer.from(await speech.arrayBuffer());
@@ -201,8 +199,8 @@ app.post("/api/tts", async (req, res) => {
       audioBase64: `data:audio/mp3;base64,${buf.toString("base64")}`,
     });
   } catch (e) {
-    console.error("/api/tts error", e);
-    res.status(500).json({ error: "tts_failed", message: e.message });
+    console.error("/api/tts error:", e?.message || e);
+    res.status(500).json({ error: "tts_failed", message: (e?.message || String(e)) });
   }
 });
 
@@ -224,15 +222,15 @@ app.post("/api/group/join", async (req, res) => {
     }
 
     const guide = (await guides.findOne({ verified: true })) || {
-        name: "Demo Guide",
-        contact: "guide@demo",
-      };
+      name: "Demo Guide",
+      contact: "guide@demo",
+    };
 
     const filled = g.members.length >= g.max;
     res.json({ group: g, guide, filled });
   } catch (e) {
-    console.error("/api/group/join error", e);
-    res.status(500).json({ error: "group_failed", message: e.message });
+    console.error("/api/group/join error:", e?.message || e);
+    res.status(500).json({ error: "group_failed", message: (e?.message || String(e)) });
   }
 });
 
@@ -249,7 +247,7 @@ app.get("/api/privacy", (_req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], lang = "en" } = req.body;
-    const limited = messages.slice(-10); 
+    const limited = messages.slice(-10);
 
     const system = `You are a helpful assistant focused on Alberta, Canada.
 Answer briefly and clearly in ${lang}.
@@ -267,120 +265,154 @@ Topics: culture, Indigenous heritage, education, trade, sports, tourism.`;
     const text = resp.choices?.[0]?.message?.content || "";
     res.json({ reply: text });
   } catch (e) {
-    console.error("/api/chat error", e);
-    res.status(500).json({ error: "chat_failed", message: e.message });
+    console.error("/api/chat error:", e?.message || e);
+    res.status(500).json({ error: "chat_failed", message: (e?.message || String(e)) });
   }
 });
 
 // ---- 6) Weather Endpoint
-app.get('/api/weather', async (req, res) => {
+app.get("/api/weather", async (req, res) => {
   try {
     const { data } = await axios.get(
       `https://api.openweathermap.org/data/2.5/weather?q=Banff&appid=${process.env.OPENWEATHER_API_KEY}&units=metric`
     );
     res.json({
       temp: Math.round(data.main.temp),
-      main: data.weather[0]?.main || 'N/A',
+      main: data.weather[0]?.main || "N/A",
       wind: Math.round(data.wind.speed * 3.6),
       humidity: data.main.humidity,
     });
   } catch (error) {
-    console.error('Weather API error:', error.message);
-    res.json({ temp: 15, main: "Clear (Mock)", wind: 10, humidity: 40 }); 
+    console.error("Weather API error:", error?.message || error);
+    res.json({ temp: 15, main: "Clear (Mock)", wind: 10, humidity: 40 });
   }
 });
 
 // ---- 7) Events Endpoint
-app.get('/api/events', async (req, res) => {
+app.get("/api/events", async (req, res) => {
   try {
     const { data } = await axios.get(
       `https://app.ticketmaster.com/discovery/v2/events.json?apikey=${process.env.TICKETMASTER_API_KEY}&countryCode=CA&stateCode=AB&sort=date,asc&size=10&classificationName=music,sports,arts`
     );
     res.json({ events: data._embedded?.events || [] });
   } catch (error) {
-    console.error('Events API error:', error.message);
-    res.json({ events: [] }); 
+    console.error("Events API error:", error?.message || error);
+    res.json({ events: [] });
   }
 });
 
 // ---- 8) Whisper Transcription
-app.post('/api/transcribe', upload.single('file'), async (req, res) => {
+app.post("/api/transcribe", upload.single("file"), async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'No audio file uploaded.' });
-    if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: 'Server key missing.' });
+    if (!req.file) return res.status(400).json({ error: "No audio file uploaded." });
+    if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: "Server key missing." });
 
     const form = new FormData();
-    form.append('file', req.file.buffer, { filename: 'audio.webm', contentType: req.file.mimetype });
-    form.append('model', 'whisper-1');
+    form.append("file", req.file.buffer, { filename: "audio.webm", contentType: req.file.mimetype });
+    form.append("model", "whisper-1");
 
     const { speechLang } = req.body;
-    let endpoint = 'https://api.openai.com/v1/audio/transcriptions';
-    if (speechLang === 'translate') {
-      endpoint = 'https://api.openai.com/v1/audio/translations';
-    } else if (speechLang && speechLang !== 'en') {
-      form.append('language', speechLang);
+    let endpoint = "https://api.openai.com/v1/audio/transcriptions";
+    if (speechLang === "translate") {
+      endpoint = "https://api.openai.com/v1/audio/translations";
+    } else if (speechLang && speechLang !== "en") {
+      form.append("language", speechLang);
     }
 
     const { data } = await axios.post(endpoint, form, {
-      headers: { ...form.getHeaders(), 'Authorization': `Bearer ${process.env.OPENAI_API_KEY}` },
+      headers: { ...form.getHeaders(), Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       maxBodyLength: Infinity,
     });
 
     res.json({ text: data.text });
   } catch (error) {
-    console.error('Whisper API error:', error.message);
-    res.status(500).json({ error: 'Failed to transcribe audio' });
+    console.error("Whisper API error:", error?.message || error);
+    res.status(500).json({ error: "Failed to transcribe audio", message: (error?.message || String(error)) });
   }
 });
 
 // ===================================
-// ---- 9) FIXED GEMINI ENDPOINT (SOLVES 404 & 500 ERRORS) ----
+// ---- 9) FIXED / ROBUST GEMINI ENDPOINT ----
 // ===================================
-app.post('/api/gemini-text', async (req, res) => {
+app.post("/api/gemini-text", async (req, res) => {
   try {
-    const { systemPrompt, userQuery } = req.body;
-    
-    // Check Key
+    const { systemPrompt = "", userQuery = "" } = req.body;
+
     if (!process.env.GEMINI_KEY) {
       console.error("❌ GEMINI_KEY is missing");
-      return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
+      return res.status(500).json({ error: "Server GEMINI_KEY missing." });
     }
 
-    // FIX A: Use the STABLE model version (002) to avoid 404s
-    const modelName = "gemini-1.5-flash-002"; 
-    
-    // FIX B: Combine System Prompt + User Query to avoid "systemInstruction" crashes
+    // Prepare prompt
     const finalPrompt = `${systemPrompt}\n\n----------------\nUSER REQUEST:\n${userQuery}`;
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${process.env.GEMINI_KEY}`;
+    // First attempt: use v1beta with a safe model name that typically exists in v1beta.
+    // This avoids calling a model that only exists in v1 (which caused the 404 in your earlier message).
+    const tryConfigs = [
+      {
+        apiBase: "https://generativelanguage.googleapis.com/v1beta",
+        modelName: "gemini-1.5-flash", // safe fallback for v1beta
+        pathSuffix: ":generateContent",
+      },
+      // Fallback: try v1 with the 002 model variant
+      {
+        apiBase: "https://generativelanguage.googleapis.com/v1",
+        modelName: "gemini-1.5-flash-002",
+        pathSuffix: ":generateContent",
+      },
+    ];
 
-    const payload = {
-      contents: [{ parts: [{ text: finalPrompt }] }]
-    };
-    
-    // Send Request
-    const { data } = await axios.post(apiUrl, payload, { 
-      headers: { 'Content-Type': 'application/json' } 
-    });
+    let lastError = null;
+    let successText = null;
 
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error("Empty response from Gemini");
-    
-    res.json({ text });
+    for (const cfg of tryConfigs) {
+      const apiUrl = `${cfg.apiBase}/models/${cfg.modelName}${cfg.pathSuffix}?key=${process.env.GEMINI_KEY}`;
 
+      const payload = {
+        contents: [{ parts: [{ text: finalPrompt }] }],
+      };
+
+      try {
+        const { data } = await axios.post(apiUrl, payload, {
+          headers: { "Content-Type": "application/json" },
+          timeout: 15000,
+        });
+
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) {
+          successText = text;
+          break;
+        } else {
+          // If the response didn't have text, capture and continue to fallback
+          lastError = new Error("Empty response from Gemini (no text candidate)");
+        }
+      } catch (err) {
+        // If Google returned a 404 or NOT_FOUND, we'll try the next config. Otherwise capture error and continue.
+        const status = err?.response?.status;
+        const body = err?.response?.data;
+        console.warn(`Gemini attempt failed for ${cfg.modelName} @ ${cfg.apiBase}`, status, body?.error?.message || err?.message);
+        lastError = err;
+        // continue to next config
+      }
+    }
+
+    if (!successText) {
+      console.error("Gemini API Error (all attempts):", (lastError?.response?.data || lastError?.message || lastError));
+      return res.status(500).json({ error: "AI generation failed. Please try again." });
+    }
+
+    res.json({ text: successText });
   } catch (e) {
-    // Log exact error from Google
-    console.error('Gemini API Error:', JSON.stringify(e.response?.data || e.message, null, 2));
-    res.status(500).json({ error: 'AI generation failed. Please try again.' });
+    console.error("Gemini API Error (unexpected):", e?.response?.data || e?.message || e);
+    res.status(500).json({ error: "AI generation failed. Please try again." });
   }
 });
 
-// ---- 10) Gemini Image
-app.post('/api/gemini-image', async (req, res) => {
+// ---- 10) Gemini Image (using OpenAI image API / DALL-E)
+app.post("/api/gemini-image", async (req, res) => {
   try {
     const { prompt } = req.body;
-    // Switching to DALL-E 2 since you have OpenAI Key and it's easier via REST than configuring Google Cloud Vertex AI for images
-    if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: 'Server OPENAI_KEY missing.' });
+    if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: "Server OPENAI_API_KEY missing." });
 
     const openaiImg = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await openaiImg.images.generate({
@@ -393,15 +425,14 @@ app.post('/api/gemini-image', async (req, res) => {
 
     const base64Data = response.data[0].b64_json;
     res.json({ base64Data });
-
   } catch (e) {
-    console.error('Image Gen error:', e.message);
-    res.status(500).json({ error: 'Failed to generate image' });
+    console.error("Image Gen error:", e?.message || e);
+    res.status(500).json({ error: "Failed to generate image", message: (e?.message || String(e)) });
   }
 });
 
 // ===================================
-// ---- AUTH ROUTES ----
+// ---- AUTH ROUTES (signup/login/me) ----
 // ===================================
 
 // ---- 11) AUTH SIGNUP
@@ -429,10 +460,10 @@ app.post("/api/signup", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    res.status(201).json({ token, user: { id: newUser.insertedId, name, email } });
+    res.status(201).json({ token, user: { id: newUser.insertedId.toHexString(), name, email } });
   } catch (e) {
-    console.error("Signup error", e);
-    res.status(500).json({ error: "Signup failed" });
+    console.error("Signup error", e?.message || e);
+    res.status(500).json({ error: "Signup failed", message: (e?.message || String(e)) });
   }
 });
 
@@ -454,10 +485,10 @@ app.post("/api/login", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    res.status(200).json({ token, user: { id: user._id, name: user.name, email: user.email } });
+    res.status(200).json({ token, user: { id: user._id.toHexString(), name: user.name, email: user.email } });
   } catch (e) {
-    console.error("Login error", e);
-    res.status(500).json({ error: "Login failed" });
+    console.error("Login error", e?.message || e);
+    res.status(500).json({ error: "Login failed", message: (e?.message || String(e)) });
   }
 });
 
@@ -467,12 +498,13 @@ app.get("/api/me", authMiddleware, async (req, res) => {
     const { userId } = req.user;
     const user = await users.findOne({ _id: new ObjectId(userId) }, { projection: { passwordHash: 0 } });
     if (!user) return res.status(404).json({ error: "User not found" });
-    
-    user.id = user._id;
+
+    user.id = user._id.toHexString();
     delete user._id;
     res.status(200).json({ user });
   } catch (e) {
-    res.status(500).json({ error: "Fetch failed" });
+    console.error("/api/me error:", e?.message || e);
+    res.status(500).json({ error: "Fetch failed", message: (e?.message || String(e)) });
   }
 });
 
@@ -484,12 +516,12 @@ app.get("/api/me", authMiddleware, async (req, res) => {
 app.post("/api/my-plans", authMiddleware, async (req, res) => {
   try {
     const { plan, weatherNote } = req.body;
-    const { userId } = req.user; 
+    const { userId } = req.user;
 
     if (!plan || !plan.days) return res.status(400).json({ error: "Invalid plan data" });
-    
+
     const savedPlan = await itineraries.insertOne({
-      userId: new ObjectId(userId), 
+      userId: new ObjectId(userId),
       plan,
       weatherNote: weatherNote || "",
       prompt: plan.prompt || "",
@@ -497,32 +529,31 @@ app.post("/api/my-plans", authMiddleware, async (req, res) => {
       createdAt: new Date(),
     });
 
-    res.status(201).json({ success: true, planId: savedPlan.insertedId });
+    res.status(201).json({ success: true, planId: savedPlan.insertedId.toHexString() });
   } catch (e) {
-    console.error("Save plan error", e);
-    res.status(500).json({ error: "Failed to save plan" });
+    console.error("Save plan error:", e?.message || e);
+    res.status(500).json({ error: "Failed to save plan", message: (e?.message || String(e)) });
   }
 });
 
 // ---- 15) GET SAVED PLANS
 app.get("/api/my-plans", authMiddleware, async (req, res) => {
   try {
-    const { userId } = req.user; 
+    const { userId } = req.user;
     const plans = await itineraries.find({ userId: new ObjectId(userId) }).sort({ createdAt: -1 }).toArray();
 
-    const formattedPlans = plans.map(p => {
-      p.id = p._id;
+    const formattedPlans = plans.map((p) => {
+      p.id = p._id.toHexString();
       delete p._id;
       return p;
     });
 
     res.status(200).json({ plans: formattedPlans });
   } catch (e) {
-    console.error("Get plans error", e);
-    res.status(500).json({ error: "Failed to fetch plans" });
+    console.error("Get plans error:", e?.message || e);
+    res.status(500).json({ error: "Failed to fetch plans", message: (e?.message || String(e)) });
   }
 });
-
 
 // ---- Start server
 const PORT = process.env.PORT || 5001;

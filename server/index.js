@@ -334,77 +334,42 @@ app.post("/api/transcribe", upload.single("file"), async (req, res) => {
 // ===================================
 // ---- 9) FIXED / ROBUST GEMINI ENDPOINT ----
 // ===================================
-app.post("/api/gemini-text", async (req, res) => {
+app.post('/api/gemini-text', async (req, res) => {
   try {
-    const { systemPrompt = "", userQuery = "" } = req.body;
+    const { systemPrompt, userQuery } = req.body;
 
     if (!process.env.GEMINI_KEY) {
-      console.error("❌ GEMINI_KEY is missing");
-      return res.status(500).json({ error: "Server GEMINI_KEY missing." });
+      return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     }
 
-    // Prepare prompt
-    const finalPrompt = `${systemPrompt}\n\n----------------\nUSER REQUEST:\n${userQuery}`;
+    // FIXED MODEL NAME
+    const modelName = "gemini-1.5-flash";
 
-    // First attempt: use v1beta with a safe model name that typically exists in v1beta.
-    // This avoids calling a model that only exists in v1 (which caused the 404 in your earlier message).
-    const tryConfigs = [
-      {
-        apiBase: "https://generativelanguage.googleapis.com/v1beta",
-        modelName: "gemini-1.5-flash", // safe fallback for v1beta
-        pathSuffix: ":generateContent",
-      },
-      // Fallback: try v1 with the 002 model variant
-      {
-        apiBase: "https://generativelanguage.googleapis.com/v1",
-        modelName: "gemini-1.5-flash-002",
-        pathSuffix: ":generateContent",
-      },
-    ];
+    const finalPrompt = `${systemPrompt}\n\n--- USER ---\n${userQuery}`;
 
-    let lastError = null;
-    let successText = null;
+    const apiUrl = `https://generativelanguage.googleapis.com/v1/models/${modelName}:generateContent?key=${process.env.GEMINI_KEY}`;
 
-    for (const cfg of tryConfigs) {
-      const apiUrl = `${cfg.apiBase}/models/${cfg.modelName}${cfg.pathSuffix}?key=${process.env.GEMINI_KEY}`;
-
-      const payload = {
-        contents: [{ parts: [{ text: finalPrompt }] }],
-      };
-
-      try {
-        const { data } = await axios.post(apiUrl, payload, {
-          headers: { "Content-Type": "application/json" },
-          timeout: 15000,
-        });
-
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          successText = text;
-          break;
-        } else {
-          // If the response didn't have text, capture and continue to fallback
-          lastError = new Error("Empty response from Gemini (no text candidate)");
+    const payload = {
+      contents: [
+        {
+          parts: [{ text: finalPrompt }]
         }
-      } catch (err) {
-        // If Google returned a 404 or NOT_FOUND, we'll try the next config. Otherwise capture error and continue.
-        const status = err?.response?.status;
-        const body = err?.response?.data;
-        console.warn(`Gemini attempt failed for ${cfg.modelName} @ ${cfg.apiBase}`, status, body?.error?.message || err?.message);
-        lastError = err;
-        // continue to next config
-      }
-    }
+      ]
+    };
 
-    if (!successText) {
-      console.error("Gemini API Error (all attempts):", (lastError?.response?.data || lastError?.message || lastError));
-      return res.status(500).json({ error: "AI generation failed. Please try again." });
-    }
+    const { data } = await axios.post(apiUrl, payload, {
+      headers: { "Content-Type": "application/json" }
+    });
 
-    res.json({ text: successText });
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+    if (!text) throw new Error("Empty response from Gemini");
+
+    res.json({ text });
+
   } catch (e) {
-    console.error("Gemini API Error (unexpected):", e?.response?.data || e?.message || e);
-    res.status(500).json({ error: "AI generation failed. Please try again." });
+    console.error("Gemini API Error:", e.response?.data || e.message);
+    res.status(500).json({ error: "AI generation failed. Try again." });
   }
 });
 

@@ -2583,7 +2583,7 @@ export default function App() {
   };
 
   const mapUrl = (name) =>
-  `https://www.google.com/maps/search/?api=1&query=$${encodeURIComponent(
+  `http://googleusercontent.com/maps.google.com/maps?q=${encodeURIComponent(
     name + " Alberta"
   )}`;
 

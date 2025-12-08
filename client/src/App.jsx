@@ -148,7 +148,7 @@ const SECTIONS = {
       { value: "75+", label: "Major Festivals Annually" },
     ],
     // --- YOUR PATHS FOR 'CULTURE' ---
-    modelSrc: "/public/banff.glb",
+    modelSrc: "/banff.glb",
     modelPoster: "/models/culture-poster.jpg",
   },
   trade: {
@@ -174,7 +174,7 @@ const SECTIONS = {
       { value: "$5.5B", label: "Agri-food Exports (2023)" },
     ],
     // --- YOUR PATHS FOR 'TRADE' ---
-    modelSrc: "/public/bull.glb",
+    modelSrc: "/bull.glb",
     modelPoster: "/models/trade-poster.jpg",
   },
   education: {
@@ -201,7 +201,7 @@ const SECTIONS = {
       { value: "26", label: "Publicly Funded Institutions" },
     ],
     // --- YOUR PATHS FOR 'EDUCATION' ---
-    modelSrc: "/public/falls.glb",
+    modelSrc: "/falls.glb",
     modelPoster: "/models/education-poster.jpg",
   },
   sports: {
@@ -227,7 +227,7 @@ const SECTIONS = {
       { value: "300+", label: "Golf Courses" },
     ],
     // --- YOUR PATHS FOR 'SPORTS' ---
-    modelSrc: "/public/banff.glb",
+    modelSrc: "/banff.glb",
     modelPoster: "/models/sports-poster.jpg",
   },
   tourism: {
@@ -254,7 +254,7 @@ const SECTIONS = {
       { value: "Largest", label: "Dark Sky Preserve (Wood Buffalo)" },
     ],
     // --- YOUR PATHS FOR 'TOURISM' ---
-    modelSrc: "/public/city.glb",
+    modelSrc: "/city.glb",
     modelPoster: "/models/tourism-poster.jpg",
   },
 };
@@ -263,11 +263,11 @@ const SECTIONS = {
 const NAV_LINKS = ["culture", "trade", "education", "sports", "tourism"];
 
 const ALBERTA_SLIDER_IMAGES = [
-  { src: "/public/spiritisland.jpg", alt: "Spirit Island" },
-  { src: "/public/banfftown.jpg", alt: "Banff Town" },
-  { src: "/public/morainelake.jpg", alt: "Moraine Lake" },
-  { src: "/public/badlands.jpg", alt: "Alberta Badlands" },
-  { src: "/public/skyline.jpg", alt: "Calgary Skyline" },
+  { src: "/spiritisland.jpg", alt: "Spirit Island" },
+  { src: "/banfftown.jpg", alt: "Banff Town" },
+  { src: "/morainelake.jpg", alt: "Moraine Lake" },
+  { src: "/badlands.jpg", alt: "Alberta Badlands" },
+  { src: "/skyline.jpg", alt: "Calgary Skyline" },
 ];
 
 const GALLERY_IMAGES = [

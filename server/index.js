@@ -334,26 +334,39 @@ app.post('/api/transcribe', upload.single('file'), async (req, res) => {
   }
 });
 
-// ---- 9) Gemini Text
+// ---- 9) Gemini Text (UPDATED & FIXED)
 app.post('/api/gemini-text', async (req, res) => {
   try {
     const { systemPrompt, userQuery } = req.body;
-    if (!process.env.GEMINI_KEY) return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     
+    // 1. Check for Key
+    if (!process.env.GEMINI_KEY) {
+      console.error("❌ GEMINI_KEY is missing in Render Environment Variables");
+      return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
+    }
+    
+    // 2. Use the correct Model URL
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_KEY}`;
+    
+    // 3. SAFE PAYLOAD: Combine system prompt + user query to avoid API errors
+    // (This fixes the 500 error caused by "systemInstruction" incompatibility)
+    const combinedPrompt = `${systemPrompt}\n\nUser Query: ${userQuery}`;
+
     const payload = {
-      contents: [{ parts: [{ text: userQuery }] }],
-      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ parts: [{ text: combinedPrompt }] }]
     };
     
+    // 4. Send Request
     const { data } = await axios.post(apiUrl, payload, { headers: { 'Content-Type': 'application/json' } });
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
     
     if (!text) return res.status(500).json({ error: 'Invalid response from Gemini.' });
     res.json({ text });
+
   } catch (e) {
-    console.error('Gemini text error:', e.response?.data || e.message);
-    res.status(500).json({ error: 'Failed to generate text' });
+    // 5. DETAILED ERROR LOGGING (Check Render Logs if this fails)
+    console.error('Gemini API FAILED. Details:', JSON.stringify(e.response?.data || e.message, null, 2));
+    res.status(500).json({ error: 'Failed to generate text. Check server logs.' });
   }
 });
 

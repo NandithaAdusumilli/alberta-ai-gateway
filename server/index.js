@@ -340,7 +340,7 @@ app.post('/api/gemini-text', async (req, res) => {
     const { systemPrompt, userQuery } = req.body;
     if (!process.env.GEMINI_KEY) return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${process.env.GEMINI_KEY}`;
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_KEY}`;
     const payload = {
       contents: [{ parts: [{ text: userQuery }] }],
       systemInstruction: { parts: [{ text: systemPrompt }] },

@@ -335,38 +335,49 @@ app.post('/api/transcribe', upload.single('file'), async (req, res) => {
 });
 
 // ---- 9) Gemini Text (UPDATED & FIXED)
+app.// ---- 9) Gemini Text (FIXED & ROBUST)
 app.post('/api/gemini-text', async (req, res) => {
   try {
     const { systemPrompt, userQuery } = req.body;
     
-    // 1. Check for Key
     if (!process.env.GEMINI_KEY) {
-      console.error("❌ GEMINI_KEY is missing in Render Environment Variables");
+      console.error("❌ GEMINI_KEY is missing");
       return res.status(500).json({ error: 'Server GEMINI_KEY missing.' });
     }
-    
-    // 2. Use the correct Model URL
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${process.env.GEMINI_KEY}`;
-    
-    // 3. SAFE PAYLOAD: Combine system prompt + user query to avoid API errors
-    // (This fixes the 500 error caused by "systemInstruction" incompatibility)
-    const combinedPrompt = `${systemPrompt}\n\nUser Query: ${userQuery}`;
+
+    // FIX 1: Use the specific "002" stable version to avoid 404s
+    const modelName = "gemini-1.5-flash-002"; 
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${process.env.GEMINI_KEY}`;
+
+    // FIX 2: Merge System Prompt into User Message
+    // This removes the "systemInstruction" field which often breaks the REST API
+    const finalPrompt = `
+      ${systemPrompt}
+      
+      ----------------
+      USER REQUEST:
+      ${userQuery}
+    `;
 
     const payload = {
-      contents: [{ parts: [{ text: combinedPrompt }] }]
+      contents: [{ 
+        parts: [{ text: finalPrompt }] 
+      }]
     };
     
-    // 4. Send Request
-    const { data } = await axios.post(apiUrl, payload, { headers: { 'Content-Type': 'application/json' } });
+    const { data } = await axios.post(apiUrl, payload, { 
+      headers: { 'Content-Type': 'application/json' } 
+    });
+
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error("Empty response from Gemini");
     
-    if (!text) return res.status(500).json({ error: 'Invalid response from Gemini.' });
     res.json({ text });
 
   } catch (e) {
-    // 5. DETAILED ERROR LOGGING (Check Render Logs if this fails)
-    console.error('Gemini API FAILED. Details:', JSON.stringify(e.response?.data || e.message, null, 2));
-    res.status(500).json({ error: 'Failed to generate text. Check server logs.' });
+    console.error('Gemini API Error:', e.response?.data || e.message);
+    // Return a fallback so the app doesn't crash
+    res.status(500).json({ error: 'AI generation failed. Please try again.' });
   }
 });
 
